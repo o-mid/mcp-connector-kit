@@ -1,8 +1,8 @@
 # MCP Connector Kit
 
-**Connect AI agents to real APIs through one MCP gateway—not a pile of one-off scripts.**
+MCP Connector Kit is a TypeScript monorepo for running [Model Context Protocol](https://modelcontextprotocol.io) tools against third-party HTTP APIs. One gateway process loads source packages (Wikipedia, weather, GitHub, and others), validates tool input and upstream JSON with Zod, and applies host allowlists, rate limits, retries, caching, and structured errors.
 
-If you landed here without context: this repo is a **TypeScript monorepo** for building and running [Model Context Protocol](https://modelcontextprotocol.io) servers that wrap third-party HTTP APIs (Wikipedia, GitHub, search providers, and similar). You get shared rate limits, retries, caching, schema validation, metrics, and **offline contract replay** so CI catches upstream drift before production does.
+CI replays recorded contract fixtures with HTTP mocks. `pnpm eval` runs a second offline suite: tool input rejection, unknown tools, fixture failure codes, contract replay, schema drift, and allowlist blocks. Both run without API keys.
 
 <p align="center">
   <a href="https://mck-web-production.up.railway.app/">
@@ -12,7 +12,7 @@ If you landed here without context: this repo is a **TypeScript monorepo** for b
 
 <p align="center">
   <a href="https://mck-web-production.up.railway.app/">Marketing site</a> ·
-  <a href="https://mck-web-production.up.railway.app/connect">Connect in Cursor</a> ·
+  <a href="https://mck-web-production.up.railway.app/connect">Connect</a> ·
   <a href="https://mck-web-production.up.railway.app/sources">Sources</a> ·
   <a href="https://mck-web-production.up.railway.app/pricing">Pricing</a> ·
   <a href="https://mck-web-production.up.railway.app/status">Status</a> ·
@@ -24,18 +24,18 @@ Social preview image: https://mck-web-production.up.railway.app/opengraph-image
 
 ---
 
-## What problem does this solve?
+## What this repo does
 
-MCP clients (Cursor, Claude Desktop, custom agents) need **tools**—search, fetch a page, query GitHub, and so on. Wiring each API yourself means repeating the same concerns: auth, timeouts, retries, rate limits, input/output validation, and “did the vendor change their JSON again?”
+An MCP client needs tools such as search, page fetch, or GitHub lookup. Each upstream repeats the same work: timeouts, retries, rate limits, input and output checks, and detection when the vendor JSON changes.
 
-**MCP Connector Kit** centralizes that in:
+The kit splits that work across:
 
 1. **`@mck/core`** — HTTP client with allowlists, breaker, token bucket, cache, Zod validation, structured errors.
-2. **`@mck/server`** — MCP over stdio or **Streamable HTTP** (`POST /mcp`), plus `/healthz`, `/readyz`, `/metrics`, optional OAuth metadata.
-3. **`@mck/gateway`** — One process that loads many **sources** (connectors) and exposes them as MCP tools, with **free vs paid SKU** filtering.
-4. **`sources/*`** — Thin adapters per upstream; each ships **`fixtures/*.contract.json`** replayed in CI via `@mck/testing`.
+2. **`@mck/server`** — MCP over stdio or Streamable HTTP (`POST`/`GET`/`DELETE` `/mcp`), plus `/healthz`, `/readyz`, `/metrics`, optional OAuth metadata.
+3. **`@mck/gateway`** — One process that loads many sources and exposes them as MCP tools, with free vs paid SKU filtering.
+4. **`sources/*`** — Adapters per upstream. Each ships `fixtures/*.contract.json` replayed in CI via `@mck/testing`.
 
-You add a new upstream by defining tools and recording fixtures—not by forking ad-hoc MCP servers.
+Add a new upstream by defining tools and recording fixtures.
 
 ## Who is this for?
 
@@ -45,13 +45,23 @@ You add a new upstream by defining tools and recording fixtures—not by forking
 | A platform engineer | Deploy `@mck/gateway` on Railway (or your stack) with env-based source lists and API keys. |
 | An open-source contributor | Add or harden a `@mck/source-*` package; `pnpm mck check` and contract fixtures gate merges. |
 
-## How a request flows
+## Architecture
 
 ```text
-MCP client → stdio or HTTP → @mck/gateway → source registry → tool (Zod in/out) → allowlisted HTTP → upstream API
+MCP client
+  -> stdio or Streamable HTTP (/mcp)
+    -> apps/gateway (profile + SKU filter)
+      -> @mck/server (session, optional API key / OAuth)
+        -> source registry
+          -> Zod input check
+          -> tool.run()
+            -> allowlisted HTTP (limit, retry, breaker)
+              -> upstream API
+          -> Zod output check
+          -> metrics / logs / source health
 ```
 
-The same path runs in **production** and in **CI contract replay** (undici mocks + recorded fixtures)—see [Architecture](docs/architecture.md).
+The same registry path runs in production and in CI contract replay (undici mocks + recorded fixtures). See [Architecture](docs/architecture.md).
 
 ## Trust-tier sources (today)
 
@@ -76,14 +86,26 @@ Details: [Trust tier](docs/trust-tier.md) · [Hosted gateway SKU](docs/hosted-ga
 
 ## Quick start
 
-**Prerequisites:** Node 22+, [pnpm](https://pnpm.io) 9+.
+**Prerequisites:** Node 22+, [pnpm](https://pnpm.io) 10.6.5 (`packageManager` in the root `package.json`).
+
+From a clone of this repo:
 
 ```bash
-git clone https://github.com/o-mid/mcp-connector-kit.git
-cd mcp-connector-kit
-pnpm install
+pnpm install --frozen-lockfile
 pnpm build
+pnpm check
 ```
+
+`pnpm check` runs build, lint, typecheck, tests, and the offline MCP eval.
+
+## Known limits
+
+- `@mck/core`, `@mck/server`, `@mck/gateway`, and `@mck/cli` are not on the public npm registry. Install from this clone.
+- Live upstream calls need network access. CI and `pnpm eval` stay offline (`MCK_LIVE=0`) and use fixtures plus dummy keys for paid sources.
+- Paid tools (`github`, Brave, Exa, Tavily, web reader) need the matching env keys, and web reader needs `MCK_WEB_READER_ALLOWLIST`.
+- `/metrics` has no auth. `/readyz` returns HTTP 200 with per-source health strings; it does not fail the probe when a source is `degraded` or `failing`.
+- When `MCK_CORS_ORIGINS` is empty, the HTTP app reflects any request `Origin`.
+- OpenTelemetry packages stay on the 0.57 line, and Zod stays on v3. Those majors still carry published advisories; this pass did not take the major upgrades.
 
 **Local gateway (stdio, free sources):**
 
@@ -103,7 +125,7 @@ MCK_SOURCE_PROFILE=research node apps/gateway/dist/cli.js
 MCK_SOURCE_PROFILE=trust MCK_SKU=paid node apps/gateway/dist/cli.js
 ```
 
-**HTTP transport (Streamable MCP at `POST /mcp`).** New installs use canonical tool names (`wikipedia.wiki_search`). Set `MCK_LEGACY_TOOL_NAMES=true` only if an existing client still calls bare names (`wiki_search`). The Docker image keeps legacy names on so hosted Cursor configs do not break; see [Trust tier](docs/trust-tier.md#tool-names-canonical-vs-legacy).
+**HTTP transport (Streamable MCP at `POST /mcp`).** New installs use canonical tool names (`wikipedia.wiki_search`). Set `MCK_LEGACY_TOOL_NAMES=true` only if an existing client still calls bare names (`wiki_search`). The Docker image keeps legacy names on so existing hosted client configs keep working; see [Trust tier](docs/trust-tier.md#tool-names-canonical-vs-legacy).
 
 ```bash
 MCK_SOURCE_PROFILE=default MCK_TRANSPORT=http PORT=8080 node apps/gateway/dist/cli.js
@@ -111,7 +133,7 @@ MCK_SOURCE_PROFILE=default MCK_TRANSPORT=http PORT=8080 node apps/gateway/dist/c
 
 **Health checks:** `GET /healthz` · **Readiness:** `GET /readyz` · **Prometheus:** `GET /metrics`
 
-**Public Wikipedia demo** (no API key; fixture + Wikipedia only):
+**Public demo** (no API key; free SKU sources):
 
 ```bash
 MCK_PUBLIC_DEMO=true MCK_TRANSPORT=http PORT=8080 node apps/gateway/dist/cli.js
@@ -119,9 +141,9 @@ MCK_PUBLIC_DEMO=true MCK_TRANSPORT=http PORT=8080 node apps/gateway/dist/cli.js
 
 `POST /demo/mcp` · `GET /demo/healthz`. `/mcp` is unchanged and still requires `MCK_API_KEYS` when that variable is set.
 
-`@mck/core`, `@mck/server`, `@mck/gateway`, and `@mck/cli` are the package names the release workflow publishes. They are not on the public npm registry yet. The clone above is the install that runs. Registry metadata for the hosted URL is [`registry/server.json`](registry/server.json); submit it with [`mcp-publisher`](https://github.com/modelcontextprotocol/registry).
+`@mck/core`, `@mck/server`, `@mck/gateway`, and `@mck/cli` are the package names the release workflow publishes. They are not on the public npm registry yet. Install from a clone of this repo. Registry metadata for the hosted URL is [`registry/server.json`](registry/server.json); submit it with [`mcp-publisher`](https://github.com/modelcontextprotocol/registry).
 
-### Cursor (Streamable HTTP)
+### Streamable HTTP client config
 
 Hosted gateway (bearer token required):
 
@@ -138,7 +160,7 @@ Hosted gateway (bearer token required):
 }
 ```
 
-Wikipedia demo, once `MCK_PUBLIC_DEMO=true` is set on the gateway:
+Public demo, once `MCK_PUBLIC_DEMO=true` is set on the gateway:
 
 ```json
 {
@@ -150,7 +172,7 @@ Wikipedia demo, once `MCK_PUBLIC_DEMO=true` is set on the gateway:
 }
 ```
 
-One-click install and the Claude Desktop / LangChain snippets: [Connect](https://mck-web-production.up.railway.app/connect).
+Desktop and LangChain snippets: [Connect](https://mck-web-production.up.railway.app/connect).
 
 **Marketing site (Next.js):**
 

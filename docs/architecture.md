@@ -7,7 +7,7 @@ Shared libraries: **`@mck/core`** (registry, HTTP, cache, validation), **`@mck/s
 ```mermaid
 flowchart TB
   subgraph clients ["MCP clients"]
-    IDE["Cursor / Claude Desktop"]
+    IDE["MCP desktop client"]
     HTTP["Remote agent over HTTPS"]
   end
 
@@ -47,6 +47,6 @@ flowchart TB
 
 **Tool call order inside `createSourceRegistry.callTool`:** resolve tool by name → trace span → validate input (Zod) → read cache (optional; single-flight on miss) → `tool.run()` (handlers in `api.ts` use `ctx.http`: allowlisted hosts, limiter, retry, breaker; upstream JSON checked with `validateUpstream` where applicable) → validate output (Zod) → metrics, structured logs, optional audit, per-source health.
 
-**Offline quality gate:** each source keeps `fixtures/*.contract.json`; `@mck/testing` replays them with undici mocks. CI runs `pnpm check`, `pnpm validate:registry`, and `pnpm mck check .`.
+**Offline quality gate:** each source keeps `fixtures/*.contract.json`; `@mck/testing` replays them with undici mocks. `pnpm eval` checks tool inputs, schema failures, fixture replay, and allowlist blocks. CI runs `pnpm check`, `pnpm eval`, `pnpm validate:registry`, and `pnpm mck check .`.
 
 For a full file-by-file tour, see [codebase-walkthrough.md](./codebase-walkthrough.md).
