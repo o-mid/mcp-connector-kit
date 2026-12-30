@@ -21,7 +21,7 @@
     "@opentelemetry/api": "^1.9.0",
     "ioredis": "^5.6.1",
     "pino": "^9.6.0",
-    "undici": "^7.8.0",
+    "undici": "^7.30.5",
     "zod": "^3.24.3"
   },
   "devDependencies": {
