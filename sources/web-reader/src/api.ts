@@ -6,10 +6,21 @@ const HtmlSchema = z.string();
 export function parseAllowlist(raw: string | undefined): string[] {
   const fallback = ["https://example.com"];
   if (!raw?.trim()) return fallback;
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const origins: string[] = [];
+  for (const part of raw.split(",").map((s) => s.trim()).filter(Boolean)) {
+    let parsed: URL;
+    try {
+      parsed = new URL(part);
+    } catch {
+      throw new Error(`Invalid web reader allowlist entry: ${part}`);
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new Error(`Web reader allowlist entries must be http(s) URLs: ${part}`);
+    }
+    origins.push(parsed.origin);
+  }
+  if (origins.length === 0) return fallback;
+  return origins;
 }
 
 export async function fetchPageAsMarkdown(

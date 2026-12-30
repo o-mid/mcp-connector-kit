@@ -10,7 +10,8 @@
     "test": "turbo run test",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "check": "pnpm build && pnpm lint && pnpm typecheck && pnpm test",
+    "check": "pnpm build && pnpm lint && pnpm typecheck && pnpm test && pnpm eval",
+    "eval": "pnpm --filter @mck/gateway test src/mcp-tools.eval.test.ts",
     "catalog:generate": "node scripts/generate-web-catalog.mjs",
     "validate:registry": "node scripts/validate-registry.mjs",
     "smoke:production": "node scripts/smoke-production-gateway.mjs",
@@ -34,7 +35,14 @@
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.31.0",
     "vitest": "^3.1.2",
-    "undici": "^7.8.0"
+    "undici": "^7.30.5"
   },
-  "packageManager": "pnpm@10.6.5"
+  "packageManager": "pnpm@10.6.5",
+  "pnpm": {
+    "overrides": {
+      "body-parser": "2.4.0",
+      "cross-spawn": "7.1.2",
+      "postcss": "8.5.35"
+    }
+  }
 }

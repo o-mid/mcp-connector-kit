@@ -7,7 +7,6 @@ import { MockAgent, setGlobalDispatcher } from "undici";
 import type { SourceDefinition } from "@mck/core";
 
 declare global {
-  // eslint-disable-next-line no-var
   var __MCK_MOCK_AGENT__: MockAgent | undefined;
 }
 

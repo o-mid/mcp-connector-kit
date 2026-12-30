@@ -1,7 +1,6 @@
 import { MockAgent, setGlobalDispatcher } from "undici";
 
 declare global {
-  // eslint-disable-next-line no-var
   var __MCK_MOCK_AGENT__: MockAgent | undefined;
 }
 

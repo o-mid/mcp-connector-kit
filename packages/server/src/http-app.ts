@@ -1,6 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { runWithAuditContextAsync, type SourceRegistry } from "@mck/core";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { createMcpServer, createStreamableTransport } from "./mcp-server.js";
 import { metricsRegistry } from "./metrics.js";
 import { authenticateMcpRequest, oauthProtectedResourceMetadata, type OAuthConfig } from "./oauth.js";
@@ -73,7 +72,8 @@ export async function startHttpApp(opts: HttpAppOptions): Promise<{
           json(res, 404, { error: "demo_disabled" });
           return;
         }
-        const body = req.method === "POST" ? await readBody(req, opts.bodyLimitBytes ?? 1_000_000) : undefined;
+        const body =
+          req.method === "POST" ? await readBody(req, opts.bodyLimitBytes ?? 1_000_000) : undefined;
         if (req.method === "POST" && isToolCall(body) && !allowDemoPost(demoHits, clientIp(req))) {
           json(res, 429, { error: "rate_limited" });
           return;
@@ -88,13 +88,14 @@ export async function startHttpApp(opts: HttpAppOptions): Promise<{
         json(res, 200, oauthProtectedResourceMetadata(baseUrl, opts.oauth));
         return;
       }
-      if (path === "/mcp" && req.method === "POST") {
+      if (path === "/mcp" && req.method && ["POST", "GET", "DELETE"].includes(req.method)) {
         const auth = await authenticateMcpRequest(req, { apiKeys: opts.apiKeys, oauth: opts.oauth });
         if (!auth.ok) {
           json(res, 401, { error: "unauthorized" });
           return;
         }
-        const body = await readBody(req, opts.bodyLimitBytes ?? 1_000_000);
+        const body =
+          req.method === "POST" ? await readBody(req, opts.bodyLimitBytes ?? 1_000_000) : undefined;
         const auditCtx =
           auth.tenantId !== undefined ? { tenantId: auth.tenantId } : {};
         await runWithAuditContextAsync(auditCtx, async () => {
@@ -107,7 +108,11 @@ export async function startHttpApp(opts: HttpAppOptions): Promise<{
       }
       json(res, 404, { error: "not_found" });
     } catch (err) {
-      json(res, 500, { error: err instanceof Error ? err.message : "internal" });
+      if (err instanceof HttpBodyError) {
+        json(res, err.status, { error: err.code });
+        return;
+      }
+      json(res, 500, { error: "internal" });
     }
   }
 
@@ -202,7 +207,7 @@ async function handleMcpSession(
   }
   const server = createMcpServer(registry, serverOpts);
   const transport = createStreamableTransport();
-  await server.connect(transport as Transport);
+  await server.connect(transport);
   try {
     await transport.handleRequest(req, res, body);
   } catch (err) {
@@ -249,7 +254,19 @@ function applyCors(req: IncomingMessage, res: ServerResponse, origins: string[])
   if (origin && (origins.length === 0 || origins.includes(origin))) {
     res.setHeader("access-control-allow-origin", origin);
     res.setHeader("access-control-allow-headers", "content-type, authorization, mcp-session-id");
-    res.setHeader("access-control-allow-methods", "POST, GET, OPTIONS");
+    res.setHeader("access-control-allow-methods", "POST, GET, DELETE, OPTIONS");
+  }
+}
+
+class HttpBodyError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string) {
+    super(code);
+    this.name = "HttpBodyError";
+    this.status = status;
+    this.code = code;
   }
 }
 
@@ -259,12 +276,16 @@ async function readBody(req: IncomingMessage, limit: number): Promise<unknown> {
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buf.length;
-    if (size > limit) throw new Error("body_too_large");
+    if (size > limit) throw new HttpBodyError(413, "body_too_large");
     chunks.push(buf);
   }
   const raw = Buffer.concat(chunks).toString("utf8");
   if (!raw) return undefined;
-  return JSON.parse(raw) as unknown;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    throw new HttpBodyError(400, "invalid_json");
+  }
 }
 
 export { metricsRegistry } from "./metrics.js";

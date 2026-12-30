@@ -8,7 +8,6 @@ import {
   parseFirstTextJson,
   prepareMcpHttpE2eNetwork,
 } from "@mck/testing";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { startHttpApp } from "@mck/server";
 
@@ -85,7 +84,7 @@ describe("trust tier HTTP MCP e2e", () => {
     const app = await startHttpApp({ registry, port: 0, legacyErrors: false });
     const url = new URL(`http://127.0.0.1:${app.port}/mcp`);
     const client = new Client({ name: "mck-trust-e2e", version: "1.0.0" });
-    await client.connect(new StreamableHTTPClientTransport(url) as Transport);
+    await client.connect(new StreamableHTTPClientTransport(url));
 
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toContain("search_repositories");

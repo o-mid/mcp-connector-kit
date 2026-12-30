@@ -28,7 +28,7 @@ export function validateUpstream<T>(
       { source: opts.sourceId, hint: "The source changed its format; results withheld." },
     );
   }
-  const unknownFieldCount = countUnknownFields(payload);
+  const unknownFieldCount = countUnknownFields(payload, parsed.data);
   if (unknownFieldCount > 0) {
     opts.metrics.increment("mck_unknown_fields_total", {
       source: opts.sourceId,
@@ -38,12 +38,27 @@ export function validateUpstream<T>(
   return { data: parsed.data, unknownFieldCount };
 }
 
-function countUnknownFields(payload: unknown): number {
+/** Counts keys present on the upstream payload that the schema stripped. */
+function countUnknownFields(payload: unknown, parsed: unknown): number {
   if (payload === null || typeof payload !== "object") return 0;
   if (Array.isArray(payload)) {
-    return payload.reduce<number>((n, v) => n + countUnknownFields(v), 0);
+    if (!Array.isArray(parsed)) return 0;
+    return payload.reduce<number>(
+      (n, value, index) => n + countUnknownFields(value, parsed[index]),
+      0,
+    );
   }
-  return Object.keys(payload).length > 0 ? 0 : 0;
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return 0;
+  const parsedObj = parsed as Record<string, unknown>;
+  let count = 0;
+  for (const [key, value] of Object.entries(payload as Record<string, unknown>)) {
+    if (!(key in parsedObj)) {
+      count += 1;
+      continue;
+    }
+    count += countUnknownFields(value, parsedObj[key]);
+  }
+  return count;
 }
 
 export function validateInput<T>(schema: z.ZodType<T>, input: unknown, sourceId: string): T {
