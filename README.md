@@ -103,6 +103,7 @@ pnpm check
 - `@mck/core`, `@mck/server`, `@mck/gateway`, and `@mck/cli` are not on the public npm registry. Install from this clone.
 - Live upstream calls need network access. CI and `pnpm eval` stay offline (`MCK_LIVE=0`) and use fixtures plus dummy keys for paid sources.
 - Paid tools (`github`, Brave, Exa, Tavily, web reader) need the matching env keys, and web reader needs `MCK_WEB_READER_ALLOWLIST`.
+- `MCK_WEB_READER_ALLOWLIST` entries must be full `http://` or `https://` URLs. A bare hostname such as `example.com` now throws when the gateway boots. On `main`, that value was kept as-is.
 - `/metrics` has no auth. `/readyz` returns HTTP 200 with per-source health strings; it does not fail the probe when a source is `degraded` or `failing`.
 - When `MCK_CORS_ORIGINS` is empty, the HTTP app reflects any request `Origin`.
 - OpenTelemetry packages stay on the 0.57 line, and Zod stays on v3. Those majors still carry published advisories; this pass did not take the major upgrades.

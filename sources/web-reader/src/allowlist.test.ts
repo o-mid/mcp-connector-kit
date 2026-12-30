@@ -17,6 +17,10 @@ describe("parseAllowlist", () => {
     expect(() => parseAllowlist("not-a-url")).toThrow(/Invalid web reader allowlist entry/);
   });
 
+  it("rejects a bare hostname", () => {
+    expect(() => parseAllowlist("example.com")).toThrow(/Invalid web reader allowlist entry/);
+  });
+
   it("rejects a non-http scheme", () => {
     expect(() => parseAllowlist("javascript:alert(1)")).toThrow(/http\(s\)/);
   });
