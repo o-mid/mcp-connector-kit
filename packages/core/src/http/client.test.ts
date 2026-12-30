@@ -13,14 +13,23 @@ function mockAgent(): MockAgent {
   return agent;
 }
 
-function client(concurrency = 1) {
+function client(concurrency = 1, baseUrls = ["https://example.com"]) {
   return createSourceHttp({
     sourceId: "demo",
-    baseUrls: ["https://example.com"],
+    baseUrls,
     userAgent: "mck-test",
     limits: { rps: 100, burst: 100, concurrency, timeoutMs: 2000 },
     maxResponseBytes: 1024 * 1024,
   });
+}
+
+function headerValue(
+  headers: Record<string, string | string[] | undefined> | undefined,
+  name: string,
+): string | undefined {
+  if (!headers) return undefined;
+  const raw = headers[name] ?? headers[name.toLowerCase()];
+  return Array.isArray(raw) ? raw[0] : raw;
 }
 
 describe("createSourceHttp", () => {
@@ -70,5 +79,97 @@ describe("createSourceHttp", () => {
     await expect(client().getUrl("https://evil.example/path")).rejects.toMatchObject({
       code: "blocked_host",
     });
+  });
+
+  it.each([301, 302, 303] as const)(
+    "rewrites a POST to GET with no body after HTTP %s at concurrency 1",
+    async (status) => {
+      const pool = mockAgent().get("https://example.com");
+      pool.intercept({ path: "/submit", method: "POST" }).reply(status, "", {
+        headers: { location: "https://example.com/done" },
+      });
+      pool
+        .intercept({
+          path: "/done",
+          method: "GET",
+          headers: (headers) => headerValue(headers, "content-type") === undefined,
+        })
+        .reply(200, JSON.stringify({ ok: true, hop: status }), {
+          headers: { "content-type": "application/json" },
+        });
+
+      const result = await client(1).post<{ ok: boolean; hop: number }>(
+        "/submit",
+        { q: "redirect" },
+        { headers: { "content-type": "application/json", "x-api-key": "caller-key" } },
+      );
+      expect(result).toEqual({ ok: true, hop: status });
+    },
+  );
+
+  it.each([307, 308] as const)(
+    "keeps POST and body after HTTP %s at concurrency 1",
+    async (status) => {
+      const pool = mockAgent().get("https://example.com");
+      pool.intercept({ path: "/submit", method: "POST" }).reply(status, "", {
+        headers: { location: "https://example.com/done" },
+      });
+      pool
+        .intercept({
+          path: "/done",
+          method: "POST",
+          body: JSON.stringify({ q: "keep" }),
+          headers: (headers) => headerValue(headers, "content-type") === "application/json",
+        })
+        .reply(200, JSON.stringify({ ok: true, hop: status }), {
+          headers: { "content-type": "application/json" },
+        });
+
+      const result = await client(1).post<{ ok: boolean; hop: number }>("/submit", { q: "keep" });
+      expect(result).toEqual({ ok: true, hop: status });
+    },
+  );
+
+  it("drops caller headers when a redirect changes origin at concurrency 1", async () => {
+    mockAgent()
+      .get("https://example.com")
+      .intercept({ path: "/from", method: "GET" })
+      .reply(302, "", { headers: { location: "https://cdn.example.com/to" } });
+    mockAgent()
+      .get("https://cdn.example.com")
+      .intercept({
+        path: "/to",
+        method: "GET",
+        headers: (headers) => headerValue(headers, "x-api-key") === undefined,
+      })
+      .reply(200, JSON.stringify({ ok: true }), {
+        headers: { "content-type": "application/json" },
+      });
+
+    const result = await client(1, ["https://example.com", "https://cdn.example.com"]).get<{
+      ok: boolean;
+    }>("/from", { headers: { "x-api-key": "caller-key" } });
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("keeps caller headers on a same-origin redirect at concurrency 1", async () => {
+    const pool = mockAgent().get("https://example.com");
+    pool.intercept({ path: "/from", method: "GET" }).reply(302, "", {
+      headers: { location: "https://example.com/to" },
+    });
+    pool
+      .intercept({
+        path: "/to",
+        method: "GET",
+        headers: (headers) => headerValue(headers, "x-api-key") === "caller-key",
+      })
+      .reply(200, JSON.stringify({ ok: true }), {
+        headers: { "content-type": "application/json" },
+      });
+
+    const result = await client(1).get<{ ok: boolean }>("/from", {
+      headers: { "x-api-key": "caller-key" },
+    });
+    expect(result).toEqual({ ok: true });
   });
 });
