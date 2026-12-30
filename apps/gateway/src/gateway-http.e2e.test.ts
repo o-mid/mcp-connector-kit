@@ -3,7 +3,6 @@ import { loadConfig } from "./config.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { asCallToolResult, mockHttpJson, parseFirstTextJson, prepareMcpHttpE2eNetwork } from "@mck/testing";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { startHttpApp } from "@mck/server";
 
@@ -43,7 +42,7 @@ describe("gateway HTTP MCP e2e", () => {
     const url = new URL(`http://127.0.0.1:${app.port}/mcp`);
     const transport = new StreamableHTTPClientTransport(url);
     const client = new Client({ name: "mck-gateway-e2e", version: "1.0.0" });
-    await client.connect(transport as Transport);
+    await client.connect(transport);
 
     const tools = await client.listTools();
     expect(tools.tools.map((t) => t.name)).toContain("wiki_search");
@@ -118,7 +117,7 @@ describe("gateway HTTP MCP e2e", () => {
 
     const url = new URL(`http://127.0.0.1:${app.port}/demo/mcp`);
     const client = new Client({ name: "mck-demo-e2e", version: "1.0.0" });
-    await client.connect(new StreamableHTTPClientTransport(url) as Transport);
+    await client.connect(new StreamableHTTPClientTransport(url));
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toContain("wiki_search");
     expect(names).toContain("echo");
@@ -129,7 +128,7 @@ describe("gateway HTTP MCP e2e", () => {
     expect(parseToolJson(echo)).toEqual({ echoed: "public-demo" });
 
     const second = new Client({ name: "mck-demo-e2e-2", version: "1.0.0" });
-    await second.connect(new StreamableHTTPClientTransport(url) as Transport);
+    await second.connect(new StreamableHTTPClientTransport(url));
     const echo2 = await second.callTool({ name: "echo", arguments: { message: "second-client" } });
     expect(parseToolJson(echo2)).toEqual({ echoed: "second-client" });
 

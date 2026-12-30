@@ -2,7 +2,6 @@ import { createDefaultCache, createSourceRegistry } from "@mck/core";
 import { fixtureSource } from "@mck/source-fixture";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { prepareMcpHttpE2eNetwork } from "@mck/testing";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -23,7 +22,7 @@ describe("MCP streamable HTTP e2e", () => {
 
     const transport = new StreamableHTTPClientTransport(url);
     const client = new Client({ name: "mck-test", version: "1.0.0" });
-    await client.connect(transport as Transport);
+    await client.connect(transport);
 
     const listed = await client.listTools();
     const names = listed.tools.map((t) => t.name);

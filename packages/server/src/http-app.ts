@@ -1,6 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { runWithAuditContextAsync, type SourceRegistry } from "@mck/core";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { createMcpServer, createStreamableTransport } from "./mcp-server.js";
 import { metricsRegistry } from "./metrics.js";
 import { authenticateMcpRequest, oauthProtectedResourceMetadata, type OAuthConfig } from "./oauth.js";
@@ -208,7 +207,7 @@ async function handleMcpSession(
   }
   const server = createMcpServer(registry, serverOpts);
   const transport = createStreamableTransport();
-  await server.connect(transport as Transport);
+  await server.connect(transport);
   try {
     await transport.handleRequest(req, res, body);
   } catch (err) {
