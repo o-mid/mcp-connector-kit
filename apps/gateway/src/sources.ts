@@ -12,7 +12,7 @@ import { openLibrarySource } from "@mck/source-openlibrary";
 import { hnSource } from "@mck/source-hn";
 import { usgsSource } from "@mck/source-usgs";
 import { worldBankSource } from "@mck/source-worldbank";
-import { createWebReaderSource } from "@mck/source-web-reader";
+import { createWebReaderSource, parseAllowlist } from "@mck/source-web-reader";
 
 /** Static import map: only ids listed here can be enabled via env. */
 const catalog: Record<string, (opts: { webReaderAllowlist?: string[] }) => SourceDefinition> = {
@@ -31,8 +31,7 @@ const catalog: Record<string, (opts: { webReaderAllowlist?: string[] }) => Sourc
   tavily: () => tavilySource,
   "web-reader": (opts) =>
     createWebReaderSource(
-      opts.webReaderAllowlist ??
-        process.env.MCK_WEB_READER_ALLOWLIST?.split(",").map((s) => s.trim()).filter(Boolean),
+      opts.webReaderAllowlist ?? parseAllowlist(process.env.MCK_WEB_READER_ALLOWLIST),
     ),
 };
 
